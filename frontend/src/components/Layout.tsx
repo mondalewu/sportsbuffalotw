@@ -28,12 +28,18 @@ export default function Layout() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const openSearch = () => {
+  const openSearch = useCallback(() => {
     setSearchOpen(true);
     setSearchQuery('');
     setSearchResults([]);
     setTimeout(() => searchInputRef.current?.focus(), 50);
-  };
+  }, []);
+
+  useEffect(() => {
+    const handler = () => openSearch();
+    window.addEventListener('open-search', handler);
+    return () => window.removeEventListener('open-search', handler);
+  }, [openSearch]);
 
   const closeSearch = useCallback(() => {
     setSearchOpen(false);
@@ -528,7 +534,7 @@ export default function Layout() {
         </div>{/* end 收合內容 */}
       </div>
 
-      <div className="pb-16 md:pb-0">
+      <div className="pb-24 md:pb-0">
         <Outlet />
       </div>
 
