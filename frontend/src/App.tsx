@@ -25,6 +25,7 @@ import TaiwanBasketballPage from './pages/TaiwanBasketballPage';
 import ProfilePage from './pages/ProfilePage';
 import MLBPage from './pages/MLBPage';
 import TableTennisPage from './pages/TableTennisPage';
+import LivePage from './pages/LivePage';
 
 export default function App() {
   return (
@@ -53,6 +54,7 @@ export default function App() {
             <Route path="/pleague" element={<PLeaguePage />} />
             <Route path="/tpbl" element={<TPBLPage />} />
             <Route path="/taiwan-basketball" element={<TaiwanBasketballPage />} />
+            <Route path="/live" element={<LivePage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/admin" element={<AdminPage />} />
             <Route path="/article" element={<ArticlePage />} />

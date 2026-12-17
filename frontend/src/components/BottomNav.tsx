@@ -112,8 +112,8 @@ export default function BottomNav() {
             <Trophy className="w-[22px] h-[22px]" strokeWidth={sportsOpen || isSportActive ? 2.5 : 1.8} />
           </NavBtn>
 
-          <NavBtn active={false} live={hasLive} onClick={() => { window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
-            <Activity className="w-[22px] h-[22px]" strokeWidth={hasLive ? 2.5 : 1.8} />
+          <NavBtn active={isActive('/live')} live={hasLive} onClick={() => navigate('/live')}>
+            <Activity className="w-[22px] h-[22px]" strokeWidth={hasLive || isActive('/live') ? 2.5 : 1.8} />
           </NavBtn>
 
           <NavBtn active={false} onClick={() => {
