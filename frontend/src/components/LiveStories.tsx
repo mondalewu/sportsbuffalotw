@@ -1,5 +1,6 @@
 ﻿import { useState, useEffect, useRef, useCallback } from 'react';
-import { X, Sparkles, ChevronLeft, Volume2, VolumeX, Share2 } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { X, Sparkles, ChevronLeft, ChevronRight, Volume2, VolumeX, Share2, Pause, Play } from 'lucide-react';
 import { API_BASE } from '../api/client';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -353,19 +354,69 @@ function StoryViewer({ initialStoryIndex, stories, onClose, onStorySeen }: Story
   // 若 story 無 clips，直接關閉避免 crash (白螢幕根本原因)
   if (!story || !clip) return null;
 
-  return (
+  const goToFirstClip = () => {
+    setProgress(0); setImageLoaded(false); setStoryIndex(0); setClipIndex(0);
+    if (videoRef.current) { videoRef.current.pause(); videoRef.current.currentTime = 0; }
+    onStorySeen(stories[0].id);
+  };
+  const goToLastClip = () => {
+    const lastIdx = stories.length - 1;
+    setProgress(0); setImageLoaded(false); setStoryIndex(lastIdx); setClipIndex(0);
+    if (videoRef.current) { videoRef.current.pause(); videoRef.current.currentTime = 0; }
+    onStorySeen(stories[lastIdx].id);
+  };
+  const goToPrevStory = () => {
+    if (storyIndex > 0) {
+      const prevIdx = storyIndex - 1;
+      setProgress(0); setImageLoaded(false); setStoryIndex(prevIdx); setClipIndex(0);
+      if (videoRef.current) { videoRef.current.pause(); videoRef.current.currentTime = 0; }
+      onStorySeen(stories[prevIdx].id);
+    }
+  };
+  const goToNextStory = () => {
+    if (storyIndex < stories.length - 1) {
+      const nextIdx = storyIndex + 1;
+      setProgress(0); setImageLoaded(false); setStoryIndex(nextIdx); setClipIndex(0);
+      if (videoRef.current) { videoRef.current.pause(); videoRef.current.currentTime = 0; }
+      onStorySeen(stories[nextIdx].id);
+    } else {
+      onClose();
+    }
+  };
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-[200] bg-black flex items-center justify-center"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black"
       onClick={onClose}
     >
+      {/* Left nav buttons (desktop) — NBA style horizontal |< < */}
+      {(storyIndex > 0 || clipIndex > 0) && (
+        <div className="hidden sm:flex items-center gap-2 mr-3 z-30 flex-shrink-0">
+          <button
+            onClick={e => { e.stopPropagation(); goToFirstClip(); }}
+            className="w-9 h-9 bg-white/10 hover:bg-white/20 rounded-full flex items-center justify-center text-white transition"
+            title="第一則"
+          >
+            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="11 17 4 12 11 7"/><line x1="19" y1="7" x2="19" y2="17"/></svg>
+          </button>
+          <button
+            onClick={e => { e.stopPropagation(); goToPrevClip(); }}
+            className="w-11 h-11 bg-white/15 hover:bg-white/25 rounded-full flex items-center justify-center text-white transition"
+            title="上一則"
+          >
+            <ChevronLeft className="w-6 h-6" />
+          </button>
+        </div>
+      )}
+
       {/* 9:16 story container */}
       <div
-        className="relative bg-black overflow-hidden shadow-2xl"
+        className="relative bg-black overflow-hidden shadow-2xl rounded-none sm:rounded-2xl"
         style={{
           aspectRatio: '9 / 16',
           height: '100dvh',
-          maxHeight: '100dvh',
-          maxWidth: 'calc(100dvh * 9 / 16)',
+          maxHeight: 'calc(100dvh - 40px)',
+          maxWidth: 'calc((100dvh - 40px) * 9 / 16)',
           width: '100%',
         }}
         onClick={e => e.stopPropagation()}
@@ -417,55 +468,26 @@ function StoryViewer({ initialStoryIndex, stories, onClose, onStorySeen }: Story
           ))}
         </div>
 
-        {/* ── Top bar: league + story dots + close ──────────────────────────── */}
-        <div className="absolute top-8 left-3 right-3 flex items-center justify-between z-30 pointer-events-none">
-          <div className="flex items-center gap-2 pointer-events-auto">
-            <div
-              className="w-8 h-8 rounded-full flex items-center justify-center text-white font-black text-[9px] border border-white/30"
-              style={{
-                background: `linear-gradient(135deg, ${story.homeColor}, ${story.awayColor})`,
-              }}
-            >
-              {story.homeAbbr[0]}
-            </div>
-            <div>
-              <p className="text-white font-black text-xs leading-none">
-                {story.homeTeam} <span className="text-white/50">vs</span> {story.awayTeam}
-              </p>
-              <div className="flex items-center gap-1.5 mt-0.5">
-                <span className="text-white/60 text-[9px] font-bold">{story.league}</span>
-                {story.isLive && (
-                  <span className="flex items-center gap-1 bg-red-600 text-white text-[8px] font-black px-1.5 py-px rounded-full">
-                    <span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse inline-block" />
-                    LIVE
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 pointer-events-auto">
-            {/* Mute / Unmute */}
-            <button
-              onClick={() => setMuted(m => !m)}
-              className="w-8 h-8 bg-black/50 backdrop-blur-sm rounded-full flex items-center justify-center text-white border border-white/20 hover:bg-black/70 transition"
-              aria-label={muted ? '取消靜音' : '靜音'}
-            >
-              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+        {/* ── Top bar: NBA style — title left, icons right ──────────────────── */}
+        <div className="absolute top-8 left-3 right-3 flex items-center justify-between z-30">
+          {/* Title (truncated) */}
+          <p className="text-white font-bold text-sm leading-none truncate max-w-[55%] drop-shadow">
+            {story.homeTeam} vs {story.awayTeam}
+            {story.isLive && <span className="text-red-400 ml-1.5">●</span>}
+          </p>
+          {/* Action icons — NBA order: mute, send/share, pause, close */}
+          <div className="flex items-center gap-3">
+            <button onClick={() => setMuted(m => !m)} className="text-white/80 hover:text-white transition" aria-label={muted ? '取消靜音' : '靜音'}>
+              {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
             </button>
-            {/* Share */}
-            <button
-              onClick={() => setShowShareMenu(v => !v)}
-              className="w-8 h-8 bg-black/50 backdrop-blur-sm rounded-full flex items-center justify-center text-white border border-white/20 hover:bg-black/70 transition"
-              aria-label="分享"
-            >
-              <Share2 className="w-4 h-4" />
+            <button onClick={() => setShowShareMenu(v => !v)} className="text-white/80 hover:text-white transition" aria-label="分享">
+              <Share2 className="w-5 h-5" />
             </button>
-            {/* Close */}
-            <button
-              onClick={onClose}
-              className="w-8 h-8 bg-black/50 backdrop-blur-sm rounded-full flex items-center justify-center text-white border border-white/20 hover:bg-black/70 transition"
-            >
-              <X className="w-4 h-4" />
+            <button onClick={() => setPaused(p => !p)} className="text-white/80 hover:text-white transition" aria-label={paused ? '播放' : '暫停'}>
+              {paused ? <Play className="w-5 h-5" /> : <Pause className="w-5 h-5" />}
+            </button>
+            <button onClick={onClose} className="text-white/80 hover:text-white transition" aria-label="關閉">
+              <X className="w-5 h-5" />
             </button>
           </div>
         </div>
@@ -541,7 +563,7 @@ function StoryViewer({ initialStoryIndex, stories, onClose, onStorySeen }: Story
           }}
         />
 
-        {/* ── Bottom content ────────────────────────────────────────────────── */}
+        {/* ── Bottom content — NBA style ───────────────────────────────────── */}
         <div className="absolute bottom-0 left-0 right-0 p-5 z-30 pointer-events-none space-y-3">
 
           {/* AI Insight card */}
@@ -551,52 +573,73 @@ function StoryViewer({ initialStoryIndex, stories, onClose, onStorySeen }: Story
                 <Sparkles className="w-3 h-3 text-white" />
               </div>
               <div>
-                <p className="text-purple-300 text-[9px] font-black uppercase tracking-widest mb-0.5">
-                  AI 數據解析
-                </p>
-                <p className="text-white/90 text-[11px] font-semibold leading-relaxed">
-                  {clip.aiInsight}
-                </p>
+                <p className="text-purple-300 text-[9px] font-black uppercase tracking-widest mb-0.5">AI 數據解析</p>
+                <p className="text-white/90 text-[11px] font-semibold leading-relaxed">{clip.aiInsight}</p>
               </div>
             </div>
           )}
 
-          {/* Score */}
-          <div className="flex items-center justify-center gap-3">
-            <span className="text-white/80 font-black text-xs text-right leading-tight max-w-[80px]">
-              {story.homeTeam}
-            </span>
-            <span className="text-white font-black text-[40px] tracking-tight leading-none tabular-nums">
-              {clip.score}
-            </span>
-            <span className="text-white/80 font-black text-xs text-left leading-tight max-w-[80px]">
-              {story.awayTeam}
-            </span>
+          {/* NBA-style score row: [Home Logo] Score [Time Badge] Score [Away Logo] */}
+          <div className="flex items-center justify-center gap-2">
+            {/* Home team circle */}
+            <div
+              className="w-10 h-10 rounded-full flex items-center justify-center text-white font-black text-[10px] border-2 border-white/30 flex-shrink-0"
+              style={{ background: story.homeColor }}
+            >
+              {story.homeAbbr}
+            </div>
+            {/* Home score */}
+            <span className="text-white font-black text-3xl tabular-nums min-w-[36px] text-center">{clip.score.split(/[-:]/).map(s => s.trim())[0] || ''}</span>
+            {/* Situation badge (inning/quarter) */}
+            <div className="bg-blue-600 text-white text-[10px] font-black px-2.5 py-1 rounded-md text-center leading-tight min-w-[44px] flex-shrink-0">
+              {clip.situation || '—'}
+            </div>
+            {/* Away score */}
+            <span className="text-white font-black text-3xl tabular-nums min-w-[36px] text-center">{clip.score.split(/[-:]/).map(s => s.trim())[1] || ''}</span>
+            {/* Away team circle */}
+            <div
+              className="w-10 h-10 rounded-full flex items-center justify-center text-white font-black text-[10px] border-2 border-white/30 flex-shrink-0"
+              style={{ background: story.awayColor }}
+            >
+              {story.awayAbbr}
+            </div>
           </div>
 
-          {/* Situation */}
-          <p className="text-white/60 text-[11px] font-bold text-center tracking-wide">
-            {clip.situation}
+          {/* Key Play text — NBA style uppercase */}
+          <p className="text-white font-black text-sm text-center leading-snug uppercase tracking-wide">
+            {clip.keyPlay}
           </p>
 
-          {/* Key Play banner */}
-          <div className="bg-red-600/90 backdrop-blur-sm rounded-xl px-4 py-2.5 text-center border border-red-500/50">
-            <p className="text-white font-black text-[13px] leading-snug">
-              {clip.keyPlay}
-            </p>
+          {/* "Go To Game" button */}
+          <div className="text-center pointer-events-auto">
+            <button className="bg-white/20 hover:bg-white/30 backdrop-blur-sm text-white text-sm font-black px-6 py-2 rounded-full border border-white/20 transition">
+              Go To Game
+            </button>
           </div>
-
-          {/* Pause indicator */}
-          {paused && (
-            <div className="text-center">
-              <span className="text-white/50 text-[10px] font-bold tracking-widest uppercase">
-                ⏸ 已暫停
-              </span>
-            </div>
-          )}
         </div>
       </div>
-    </div>
+
+      {/* Right nav buttons (desktop) — NBA style horizontal > >| */}
+      {(storyIndex < stories.length - 1 || clipIndex < story.clips.length - 1) && (
+        <div className="hidden sm:flex items-center gap-2 ml-3 z-30 flex-shrink-0">
+          <button
+            onClick={e => { e.stopPropagation(); goToNextClip(); }}
+            className="w-11 h-11 bg-white/15 hover:bg-white/25 rounded-full flex items-center justify-center text-white transition"
+            title="下一則"
+          >
+            <ChevronRight className="w-6 h-6" />
+          </button>
+          <button
+            onClick={e => { e.stopPropagation(); goToLastClip(); }}
+            className="w-9 h-9 bg-white/10 hover:bg-white/20 rounded-full flex items-center justify-center text-white transition"
+            title="最後一則"
+          >
+            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="13 7 20 12 13 17"/><line x1="5" y1="7" x2="5" y2="17"/></svg>
+          </button>
+        </div>
+      )}
+    </div>,
+    document.body
   );
 }
 

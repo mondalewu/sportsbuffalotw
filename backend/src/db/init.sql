@@ -527,15 +527,17 @@ CREATE INDEX IF NOT EXISTS idx_article_comments_user ON article_comments(user_id
 
 -- ── Story Cards（首頁精華 Reels 卡片列）──────────────────────────────────────
 CREATE TABLE IF NOT EXISTS story_cards (
-  id          SERIAL PRIMARY KEY,
-  title       VARCHAR(200) NOT NULL,
-  image_url   TEXT NOT NULL,
-  video_url   TEXT,
-  category    VARCHAR(30) NOT NULL DEFAULT '',
-  link_url    TEXT,
-  duration_ms INT NOT NULL DEFAULT 6000,
-  is_active   BOOLEAN NOT NULL DEFAULT true,
-  sort_order  INT NOT NULL DEFAULT 0,
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  id           SERIAL PRIMARY KEY,
+  title        VARCHAR(200) NOT NULL,
+  image_url    TEXT NOT NULL,
+  video_url    TEXT,
+  category     VARCHAR(30) NOT NULL DEFAULT '',
+  link_url     TEXT,
+  duration_ms  INT NOT NULL DEFAULT 6000,
+  is_active    BOOLEAN NOT NULL DEFAULT true,
+  sort_order   INT NOT NULL DEFAULT 0,
+  published_at TIMESTAMPTZ,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE story_cards ADD COLUMN IF NOT EXISTS published_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS idx_story_cards_active ON story_cards(is_active, sort_order);

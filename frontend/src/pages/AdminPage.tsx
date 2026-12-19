@@ -59,9 +59,10 @@ export default function AdminPage() {
   const [storyCardsLoading, setStoryCardsLoading] = useState(false);
   const [showStoryCardForm, setShowStoryCardForm] = useState(false);
   const [editingCard, setEditingCard] = useState<Partial<StoryCard> | null>(null);
-  const BLANK_CARD: Partial<StoryCard> = { title: '', image_url: '', video_url: '', category: '', link_url: '', duration_ms: 6000, sort_order: 0 };
+  const BLANK_CARD: Partial<StoryCard> = { title: '', image_url: '', video_url: '', category: '', link_url: '', duration_ms: 6000, sort_order: 0, published_at: '' };
   const [cardImgUploading, setCardImgUploading] = useState(false);
   const [cardVidUploading, setCardVidUploading] = useState(false);
+  const [clipUploading, setClipUploading] = useState<Record<string, boolean>>({});
 
   // Article state
   const [articles, setArticles] = useState<Article[]>([]);
@@ -2753,6 +2754,11 @@ export default function AdminPage() {
                           </div>
                         </div>
                         <div>
+                          <label className="text-xs font-bold text-gray-500 block mb-1">發佈日期（可設定過去日期以新增歷史內容）</label>
+                          <input type="datetime-local" value={form.published_at ? new Date(form.published_at).toISOString().slice(0, 16) : ''} onChange={e => setF({ published_at: e.target.value ? new Date(e.target.value).toISOString() : undefined })} className="w-full border rounded-xl px-3 py-2 text-sm" />
+                          <p className="text-[10px] text-gray-400 mt-1">留空則使用建立時間</p>
+                        </div>
+                        <div>
                           <label className="text-xs font-bold text-gray-500 block mb-1">連結網址（選填，Reels 內的「查看更多」按鈕）</label>
                           <input value={form.link_url ?? ''} onChange={e => setF({ link_url: e.target.value })} className="w-full border rounded-xl px-3 py-2 text-sm" placeholder="/article/xxx 或 https://..." />
                         </div>
@@ -2801,6 +2807,9 @@ export default function AdminPage() {
                         )}
                         <div className="absolute bottom-0 left-0 right-0 p-2">
                           <p className="text-white text-xs font-bold line-clamp-2 leading-snug">{card.title}</p>
+                          <p className="text-white/60 text-[9px] mt-0.5">
+                            {new Date(card.published_at || card.created_at).toLocaleDateString('zh-TW', { month: 'short', day: 'numeric', year: 'numeric' })}
+                          </p>
                         </div>
                       </div>
                       <div className="flex items-center justify-between p-2 bg-white">
@@ -2936,19 +2945,68 @@ export default function AdminPage() {
                                     className="text-xs text-red-400 hover:text-red-600 font-bold">✕ 刪除</button>
                                 </div>
                                 <div>
-                                  <label className="block text-xs font-black text-gray-500 mb-1">🎬 影片網址（從上方上傳後複製）</label>
-                                  <input value={clip.video_url}
-                                    onChange={e => setForm(f => ({ ...f, clips: f.clips.map((c, i) => i === idx ? { ...c, video_url: e.target.value } : c) }))}
-                                    className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="https://res.cloudinary.com/..." />
+                                  <label className="block text-xs font-black text-gray-500 mb-1">🎬 影片</label>
+                                  <div className="flex gap-2">
+                                    <input value={clip.video_url}
+                                      onChange={e => setForm(f => ({ ...f, clips: f.clips.map((c, i) => i === idx ? { ...c, video_url: e.target.value } : c) }))}
+                                      className="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="貼上網址或上傳影片" />
+                                    <label className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border-2 border-dashed cursor-pointer text-sm font-bold transition whitespace-nowrap ${clipUploading[`vid-${idx}`] ? 'border-gray-200 text-gray-300' : 'border-gray-300 text-gray-500 hover:border-red-400 hover:text-red-500'}`}>
+                                      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+                                      {clipUploading[`vid-${idx}`] ? '上傳中...' : '上傳'}
+                                      <input type="file" accept="video/mp4,video/webm,video/mov" className="hidden" disabled={!!clipUploading[`vid-${idx}`]}
+                                        onChange={async e => {
+                                          const file = e.target.files?.[0];
+                                          if (!file) return;
+                                          setClipUploading(prev => ({ ...prev, [`vid-${idx}`]: true }));
+                                          try {
+                                            const token = localStorage.getItem('authToken');
+                                            const authHeader = token ? { Authorization: `Bearer ${token}` } : {} as Record<string, string>;
+                                            const signRes = await fetch(`${API_BASE}/api/v1/stories/sign-upload`, { credentials: 'include', headers: authHeader });
+                                            if (!signRes.ok) throw new Error('簽名取得失敗');
+                                            const { timestamp, signature, folder, cloud_name, api_key } = await signRes.json();
+                                            const fd = new FormData();
+                                            fd.append('file', file);
+                                            fd.append('timestamp', String(timestamp));
+                                            fd.append('signature', signature);
+                                            fd.append('folder', folder);
+                                            fd.append('api_key', api_key);
+                                            const uploadRes = await fetch(`https://api.cloudinary.com/v1_1/${cloud_name}/video/upload`, { method: 'POST', body: fd });
+                                            if (!uploadRes.ok) throw new Error('上傳失敗');
+                                            const data = await uploadRes.json();
+                                            setForm(f => ({ ...f, clips: f.clips.map((c, i) => i === idx ? { ...c, video_url: data.secure_url, duration_ms: Math.round((data.duration ?? 6) * 1000) } : c) }));
+                                            showMsg('✅ 影片上傳成功');
+                                          } catch (err: unknown) { showMsg(`❌ 影片上傳失敗：${err instanceof Error ? err.message : '請稍後再試'}`); }
+                                          finally { setClipUploading(prev => ({ ...prev, [`vid-${idx}`]: false })); e.target.value = ''; }
+                                        }} />
+                                    </label>
+                                  </div>
                                   {clip.video_url && (
                                     <video src={clip.video_url} className="mt-2 w-full h-32 object-cover rounded-xl bg-black" controls />
                                   )}
                                 </div>
                                 <div>
-                                  <label className="block text-xs font-black text-gray-500 mb-1">🖼️ 背景圖片網址（沒有影片時顯示，或作為影片封面）</label>
-                                  <input value={clip.background_image_url}
-                                    onChange={e => setForm(f => ({ ...f, clips: f.clips.map((c, i) => i === idx ? { ...c, background_image_url: e.target.value } : c) }))}
-                                    className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm" placeholder="https://..." />
+                                  <label className="block text-xs font-black text-gray-500 mb-1">🖼️ 背景圖片（沒有影片時顯示，或作為影片封面）</label>
+                                  <div className="flex gap-2">
+                                    <input value={clip.background_image_url}
+                                      onChange={e => setForm(f => ({ ...f, clips: f.clips.map((c, i) => i === idx ? { ...c, background_image_url: e.target.value } : c) }))}
+                                      className="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm" placeholder="貼上網址或上傳圖片" />
+                                    <label className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border-2 border-dashed cursor-pointer text-sm font-bold transition whitespace-nowrap ${clipUploading[`img-${idx}`] ? 'border-gray-200 text-gray-300' : 'border-gray-300 text-gray-500 hover:border-red-400 hover:text-red-500'}`}>
+                                      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+                                      {clipUploading[`img-${idx}`] ? '上傳中...' : '上傳'}
+                                      <input type="file" accept="image/jpeg,image/png,image/gif,image/webp" className="hidden" disabled={!!clipUploading[`img-${idx}`]}
+                                        onChange={async e => {
+                                          const file = e.target.files?.[0];
+                                          if (!file) return;
+                                          setClipUploading(prev => ({ ...prev, [`img-${idx}`]: true }));
+                                          try {
+                                            const url = await uploadCoverImage(file);
+                                            setForm(f => ({ ...f, clips: f.clips.map((c, i) => i === idx ? { ...c, background_image_url: url } : c) }));
+                                            showMsg('✅ 圖片上傳成功');
+                                          } catch { showMsg('❌ 圖片上傳失敗'); }
+                                          finally { setClipUploading(prev => ({ ...prev, [`img-${idx}`]: false })); e.target.value = ''; }
+                                        }} />
+                                    </label>
+                                  </div>
                                   {clip.background_image_url && (
                                     <img src={clip.background_image_url} alt="" className="mt-2 w-full h-24 object-cover rounded-xl bg-gray-100" />
                                   )}
@@ -3023,20 +3081,21 @@ export default function AdminPage() {
               ) : stories.length === 0 ? (
                 <p className="text-gray-400 text-sm font-bold text-center py-8">尚無限時動態，請新增第一筆</p>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-5">
                   {(stories as unknown as (typeof BLANK_STORY & { id: number; clips: (typeof BLANK_CLIP & { id?: number })[] })[]).map(story => (
-                    <div key={story.id} className="p-4 rounded-2xl border border-gray-100 hover:bg-gray-50 transition">
-                      <div className="flex items-center justify-between">
+                    <div key={story.id} className="rounded-2xl border border-gray-100 overflow-hidden">
+                      {/* Story header */}
+                      <div className="flex items-center justify-between px-5 py-3 bg-gray-50 border-b border-gray-100">
                         <div className="flex items-center gap-3">
-                          <div className="w-11 h-11 rounded-full flex items-center justify-center text-white text-[9px] font-black"
+                          <div className="w-11 h-11 rounded-full flex items-center justify-center text-white text-[9px] font-black shadow"
                             style={{ background: `linear-gradient(135deg, ${story.home_color}, ${story.away_color})` }}>
                             {story.home_abbr}
                           </div>
                           <div>
-                            <p className="font-black text-sm text-gray-800">
+                            <p className="font-black text-sm text-gray-800 flex items-center gap-2 flex-wrap">
                               {story.home_team} vs {story.away_team}
-                              {story.is_live && <span className="ml-2 text-[10px] bg-red-500 text-white px-2 py-0.5 rounded-full animate-pulse">🔴 LIVE</span>}
-                              {!story.is_active && <span className="ml-2 text-[10px] bg-gray-300 text-gray-600 px-2 py-0.5 rounded-full">停用</span>}
+                              {story.is_live && <span className="text-[10px] bg-red-500 text-white px-2 py-0.5 rounded-full animate-pulse">🔴 LIVE</span>}
+                              {!story.is_active && <span className="text-[10px] bg-gray-300 text-gray-600 px-2 py-0.5 rounded-full">停用</span>}
                             </p>
                             <p className="text-xs text-gray-400 mt-0.5">
                               {({'CPBL':'⚾','NPB':'⚾','NPB2':'⚾','MLB':'⚾','WBC':'⚾','NBA':'🏀','PLG':'🏀','TPBL':'🏀','籃球':'🏀','足球':'⚽'} as Record<string,string>)[story.league] ?? '🏅'} {story.league} · {story.home_abbr} vs {story.away_abbr} · {story.clips.length} clips
@@ -3044,6 +3103,23 @@ export default function AdminPage() {
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
+                          <button onClick={() => {
+                            const firstClip = story.clips[0];
+                            const imgUrl = firstClip?.background_image_url || (firstClip?.video_url ? firstClip.video_url.replace(/\.\w+$/, '.jpg') : '');
+                            setEditingCard({
+                              ...BLANK_CARD,
+                              title: `${story.home_team} vs ${story.away_team}`,
+                              image_url: imgUrl,
+                              video_url: firstClip?.video_url || '',
+                              category: story.league,
+                              duration_ms: firstClip?.duration_ms || 6000,
+                            });
+                            setShowStoryCardForm(true);
+                            showMsg('已帶入限時動態資料，請確認後儲存');
+                          }}
+                            className="text-xs font-bold px-3 py-1.5 rounded-lg border border-purple-200 text-purple-500 hover:bg-purple-50 hover:border-purple-400 transition">
+                            ⭐ 加入精選
+                          </button>
                           <button onClick={() => { setEditingStory({ ...story }); setShowStoryForm(true); }}
                             className="text-xs font-bold px-3 py-1.5 rounded-lg border border-gray-200 hover:border-gray-400 transition">
                             ✏️ 編輯
@@ -3054,25 +3130,58 @@ export default function AdminPage() {
                           </button>
                         </div>
                       </div>
-                      {/* Clip thumbnails preview */}
-                      {story.clips.length > 0 && (
-                        <div className="flex gap-2 mt-3 overflow-x-auto">
+                      {/* Clips grid */}
+                      <div className="p-4">
+                        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3">
                           {story.clips.map((clip, ci) => (
-                            <div key={ci} className="w-16 h-24 rounded-lg overflow-hidden bg-gray-200 flex-shrink-0 relative">
+                            <div
+                              key={ci}
+                              className="aspect-[9/16] rounded-xl overflow-hidden bg-gray-100 relative group cursor-pointer border-2 border-transparent hover:border-red-400 transition"
+                              onClick={() => { setEditingStory({ ...story }); setShowStoryForm(true); }}
+                            >
                               {clip.video_url ? (
-                                <video src={clip.video_url} className="w-full h-full object-cover" muted />
+                                <video src={clip.video_url} className="w-full h-full object-cover" muted preload="metadata" />
                               ) : clip.background_image_url ? (
                                 <img src={clip.background_image_url} alt="" className="w-full h-full object-cover" />
                               ) : (
-                                <div className="w-full h-full flex items-center justify-center text-gray-400 text-[9px] font-bold">無媒體</div>
+                                <div className="w-full h-full flex items-center justify-center text-gray-300">
+                                  <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3.75 21h16.5A2.25 2.25 0 0022.5 18.75V5.25A2.25 2.25 0 0020.25 3H3.75A2.25 2.25 0 001.5 5.25v13.5A2.25 2.25 0 003.75 21z" /></svg>
+                                </div>
                               )}
-                              <div className="absolute bottom-0 left-0 right-0 bg-black/60 text-white text-[8px] font-bold text-center py-0.5">
-                                {clip.score || `#${ci + 1}`}
+                              {/* Overlay info */}
+                              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/20 flex flex-col justify-between p-2">
+                                <div className="flex items-center justify-between">
+                                  <span className="bg-black/50 text-white text-[9px] font-black px-1.5 py-0.5 rounded">#{ci + 1}</span>
+                                  {clip.video_url && (
+                                    <span className="bg-red-500/80 text-white text-[8px] font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5">
+                                      <svg className="w-2.5 h-2.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                                      影片
+                                    </span>
+                                  )}
+                                </div>
+                                <div>
+                                  {clip.score && <p className="text-white text-xs font-black">{clip.score}</p>}
+                                  {clip.key_play && <p className="text-white/80 text-[9px] font-bold leading-tight line-clamp-2">{clip.key_play}</p>}
+                                </div>
+                              </div>
+                              {/* Hover edit overlay */}
+                              <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                                <span className="bg-white text-gray-800 text-xs font-bold px-3 py-1.5 rounded-full shadow">✏️ 編輯</span>
                               </div>
                             </div>
                           ))}
+                          {/* Add new clip placeholder */}
+                          <button
+                            onClick={() => { setEditingStory({ ...story }); setShowStoryForm(true); }}
+                            className="aspect-[9/16] rounded-xl border-2 border-dashed border-gray-200 hover:border-red-400 bg-gray-50 hover:bg-red-50 transition flex flex-col items-center justify-center gap-2 group"
+                          >
+                            <div className="w-10 h-10 rounded-full bg-gray-200 group-hover:bg-red-100 flex items-center justify-center transition">
+                              <svg className="w-5 h-5 text-gray-400 group-hover:text-red-500 transition" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+                            </div>
+                            <span className="text-[10px] font-bold text-gray-400 group-hover:text-red-500 transition">新增 Clip</span>
+                          </button>
                         </div>
-                      )}
+                      </div>
                     </div>
                   ))}
                 </div>

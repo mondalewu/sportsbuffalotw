@@ -165,6 +165,7 @@ export interface StoryCard {
   duration_ms: number;
   is_active?: boolean;
   sort_order?: number;
+  published_at?: string;
   created_at: string;
 }
 

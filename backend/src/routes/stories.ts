@@ -254,9 +254,9 @@ router.post('/', verifyToken, requireRole('editor', 'admin'), async (req: Reques
 router.get('/cards', async (_req: Request, res: Response): Promise<void> => {
   try {
     const result = await pool.query(
-      `SELECT id, title, image_url, video_url, category, link_url, duration_ms, created_at
+      `SELECT id, title, image_url, video_url, category, link_url, duration_ms, published_at, created_at
        FROM story_cards WHERE is_active = true
-       ORDER BY sort_order ASC, created_at DESC`
+       ORDER BY sort_order ASC, COALESCE(published_at, created_at) DESC`
     );
     res.json(result.rows);
   } catch (err) {
@@ -279,16 +279,16 @@ router.get('/cards/admin', verifyToken, requireRole('editor', 'admin'), async (_
 
 // POST /api/v1/stories/cards — 新增卡片
 router.post('/cards', verifyToken, requireRole('editor', 'admin'), async (req: Request, res: Response): Promise<void> => {
-  const { title, image_url, video_url, category, link_url, duration_ms, sort_order } = req.body;
+  const { title, image_url, video_url, category, link_url, duration_ms, sort_order, published_at } = req.body;
   if (!title || !image_url) {
     res.status(400).json({ message: '必填：title, image_url' });
     return;
   }
   try {
     const result = await pool.query(
-      `INSERT INTO story_cards (title, image_url, video_url, category, link_url, duration_ms, sort_order)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-      [title, image_url, video_url ?? null, category ?? '', link_url ?? null, duration_ms ?? 6000, sort_order ?? 0]
+      `INSERT INTO story_cards (title, image_url, video_url, category, link_url, duration_ms, sort_order, published_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+      [title, image_url, video_url ?? null, category ?? '', link_url ?? null, duration_ms ?? 6000, sort_order ?? 0, published_at ?? null]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -299,21 +299,22 @@ router.post('/cards', verifyToken, requireRole('editor', 'admin'), async (req: R
 
 // PUT /api/v1/stories/cards/:id — 更新卡片
 router.put('/cards/:id', verifyToken, requireRole('editor', 'admin'), async (req: Request, res: Response): Promise<void> => {
-  const { title, image_url, video_url, category, link_url, duration_ms, is_active, sort_order } = req.body;
+  const { title, image_url, video_url, category, link_url, duration_ms, is_active, sort_order, published_at } = req.body;
   try {
     const result = await pool.query(
       `UPDATE story_cards SET
-         title      = COALESCE($1, title),
-         image_url  = COALESCE($2, image_url),
-         video_url  = COALESCE($3, video_url),
-         category   = COALESCE($4, category),
-         link_url   = COALESCE($5, link_url),
-         duration_ms= COALESCE($6, duration_ms),
-         is_active  = COALESCE($7, is_active),
-         sort_order = COALESCE($8, sort_order)
-       WHERE id = $9 RETURNING *`,
+         title       = COALESCE($1, title),
+         image_url   = COALESCE($2, image_url),
+         video_url   = COALESCE($3, video_url),
+         category    = COALESCE($4, category),
+         link_url    = COALESCE($5, link_url),
+         duration_ms = COALESCE($6, duration_ms),
+         is_active   = COALESCE($7, is_active),
+         sort_order  = COALESCE($8, sort_order),
+         published_at= COALESCE($9, published_at)
+       WHERE id = $10 RETURNING *`,
       [title ?? null, image_url ?? null, video_url ?? null, category ?? null,
-       link_url ?? null, duration_ms ?? null, is_active ?? null, sort_order ?? null, req.params.id]
+       link_url ?? null, duration_ms ?? null, is_active ?? null, sort_order ?? null, published_at ?? null, req.params.id]
     );
     if (!result.rows.length) { res.status(404).json({ message: '卡片不存在' }); return; }
     res.json(result.rows[0]);

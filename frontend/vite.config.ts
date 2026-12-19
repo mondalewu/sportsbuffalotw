@@ -84,10 +84,12 @@ export default defineConfig(({ mode }) => {
       '/api': {
         target: env.API_PROXY_TARGET || 'http://localhost:3001',
         changeOrigin: true,
+        secure: false,
       },
       '/uploads': {
         target: env.API_PROXY_TARGET || 'http://localhost:3001',
         changeOrigin: true,
+        secure: false,
       },
     },
   } : undefined,

@@ -309,7 +309,7 @@ export default function Layout() {
               ) : (
                 <button onClick={() => setAuthModal('login')} className="bg-gray-100 px-4 py-2 rounded-full text-xs font-bold hover:bg-red-600 hover:text-white transition">登入</button>
               )}
-              <button onClick={openSearch} className="text-gray-500 hover:text-black" title="搜尋文章">
+              <button onClick={openSearch} className="hidden md:block text-gray-500 hover:text-black" title="搜尋文章">
                 <Search className="w-5 h-5" />
               </button>
             </div>

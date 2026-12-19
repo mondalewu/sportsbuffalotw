@@ -234,13 +234,7 @@ export default function ArticleDetail({ article, onBack }: Props) {
         <Lightbox images={allImages} initialIndex={lightboxIndex} onClose={() => setLightboxOpen(false)} />
       )}
 
-      <ArticleFloatingActions
-        articleId={article.id}
-        commentCount={commentCount}
-        onScrollToComments={scrollToComments}
-      />
-
-      <main className="max-w-4xl mx-auto px-4 py-8 pb-20 lg:pb-8">
+      <main className="max-w-4xl mx-auto px-4 py-8 lg:pb-8">
         {/* Back + Share */}
         <div className="mb-6 flex items-center justify-between">
           <button
@@ -466,6 +460,13 @@ export default function ArticleDetail({ article, onBack }: Props) {
             </div>
           );
         })()}
+
+        {/* 按讚/分享/收藏 互動列 */}
+        <ArticleFloatingActions
+          articleId={article.id}
+          commentCount={commentCount}
+          onScrollToComments={scrollToComments}
+        />
 
         {/* 留言區 */}
         <div ref={commentsRef}>

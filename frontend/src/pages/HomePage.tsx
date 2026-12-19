@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { BarChart2, RefreshCw, Tag, Clock, ChevronRight, ChevronLeft, Flame, TrendingUp, Newspaper, X, Play, Pause, Volume2, VolumeX } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -130,52 +131,70 @@ function ReelsViewer({ cards, initialIndex, onClose }: {
 
   if (!card) return null;
 
-  return (
-    <div className="fixed inset-0 z-[9999] bg-black/95 flex items-center justify-center">
-      {/* Progress bar */}
-      <div className="absolute top-0 left-0 right-0 flex gap-1 px-4 pt-3 z-20">
-        {cards.map((_, i) => (
-          <div key={i} className="flex-1 h-0.5 bg-white/20 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-white rounded-full transition-all duration-100"
-              style={{ width: i < index ? '100%' : i === index ? `${progress}%` : '0%' }}
-            />
-          </div>
-        ))}
-      </div>
-
-      {/* Top controls */}
-      <div className="absolute top-6 right-4 z-20 flex items-center gap-3">
-        <button onClick={() => setPaused(p => !p)} className="text-white/80 hover:text-white">
-          {paused ? <Play className="w-5 h-5" /> : <Pause className="w-5 h-5" />}
-        </button>
-        {isVideo && (
-          <button onClick={() => setMuted(m => !m)} className="text-white/80 hover:text-white">
-            {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
-          </button>
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black"
+    >
+      {/* Left nav buttons (desktop) — NBA style |< < */}
+      <div className="hidden sm:flex items-center gap-2 mr-3 z-30">
+        {index > 0 && (
+          <>
+            <button
+              onClick={() => { setIndex(0); setProgress(0); }}
+              className="w-9 h-9 bg-white/10 hover:bg-white/20 rounded-full flex items-center justify-center text-white transition"
+              title="第一則"
+            >
+              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="11 17 4 12 11 7"/><line x1="19" y1="7" x2="19" y2="17"/></svg>
+            </button>
+            <button
+              onClick={goPrev}
+              className="w-11 h-11 bg-white/15 hover:bg-white/25 rounded-full flex items-center justify-center text-white transition"
+              title="上一則"
+            >
+              <ChevronLeft className="w-6 h-6" />
+            </button>
+          </>
         )}
-        <button onClick={onClose} className="text-white/80 hover:text-white">
-          <X className="w-6 h-6" />
-        </button>
       </div>
-
-      {/* Nav arrows */}
-      {index > 0 && (
-        <button onClick={goPrev} className="absolute left-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 bg-white/10 hover:bg-white/20 rounded-full flex items-center justify-center text-white transition">
-          <ChevronLeft className="w-6 h-6" />
-        </button>
-      )}
-      {index < cards.length - 1 && (
-        <button onClick={goNext} className="absolute right-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 bg-white/10 hover:bg-white/20 rounded-full flex items-center justify-center text-white transition">
-          <ChevronRight className="w-6 h-6" />
-        </button>
-      )}
 
       {/* Content */}
       <div
-        className="relative w-full max-w-[420px] aspect-[9/16] rounded-2xl overflow-hidden mx-auto"
+        className="relative w-full h-full sm:h-auto sm:max-w-[420px] sm:aspect-[9/16] sm:rounded-2xl overflow-hidden mx-auto"
+        style={{ maxHeight: 'calc(100dvh - 40px)' }}
         onClick={() => { if (!isYouTube) setPaused(p => !p); }}
       >
+        {/* Progress bar (inside content) */}
+        <div className="absolute top-0 left-0 right-0 flex gap-1 px-4 pt-3 z-20">
+          {cards.map((_, i) => (
+            <div key={i} className="flex-1 h-0.5 bg-white/20 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-white rounded-full transition-all duration-100"
+                style={{ width: i < index ? '100%' : i === index ? `${progress}%` : '0%' }}
+              />
+            </div>
+          ))}
+        </div>
+
+        {/* Top bar — NBA style: title left, icons right */}
+        <div className="absolute top-6 left-4 right-4 z-20 flex items-center justify-between">
+          <p className="text-white font-bold text-sm leading-none truncate max-w-[55%] drop-shadow">
+            {card.category && <span className="text-red-400 mr-1.5">Shorts</span>}
+            {card.title}
+          </p>
+          <div className="flex items-center gap-3">
+            {isVideo && (
+              <button onClick={(e) => { e.stopPropagation(); setMuted(m => !m); }} className="text-white/80 hover:text-white">
+                {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+              </button>
+            )}
+            <button onClick={(e) => { e.stopPropagation(); setPaused(p => !p); }} className="text-white/80 hover:text-white">
+              {paused ? <Play className="w-5 h-5" /> : <Pause className="w-5 h-5" />}
+            </button>
+            <button onClick={(e) => { e.stopPropagation(); onClose(); }} className="text-white/80 hover:text-white">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
         {isYouTube ? (
           <iframe
             src={`https://www.youtube.com/embed/${ytId}?autoplay=1&mute=0&loop=0&controls=1&playsinline=1`}
@@ -225,8 +244,38 @@ function ReelsViewer({ cards, initialIndex, onClose }: {
             <Play className="w-3 h-3" /> 影片
           </div>
         )}
+
+        {/* Mobile tap zones for prev/next */}
+        <div className="absolute inset-0 z-10 flex sm:hidden pointer-events-none">
+          <div className="w-1/3 h-full pointer-events-auto" onClick={e => { e.stopPropagation(); goPrev(); }} />
+          <div className="w-1/3 h-full" />
+          <div className="w-1/3 h-full pointer-events-auto" onClick={e => { e.stopPropagation(); goNext(); }} />
+        </div>
       </div>
-    </div>
+
+      {/* Right nav buttons (desktop) — NBA style > >| */}
+      <div className="hidden sm:flex items-center gap-2 ml-3 z-30">
+        {index < cards.length - 1 && (
+          <>
+            <button
+              onClick={goNext}
+              className="w-11 h-11 bg-white/15 hover:bg-white/25 rounded-full flex items-center justify-center text-white transition"
+              title="下一則"
+            >
+              <ChevronRight className="w-6 h-6" />
+            </button>
+            <button
+              onClick={() => { setIndex(cards.length - 1); setProgress(0); }}
+              className="w-9 h-9 bg-white/10 hover:bg-white/20 rounded-full flex items-center justify-center text-white transition"
+              title="最後一則"
+            >
+              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="13 7 20 12 13 17"/><line x1="5" y1="7" x2="5" y2="17"/></svg>
+            </button>
+          </>
+        )}
+      </div>
+    </div>,
+    document.body
   );
 }
 
@@ -480,14 +529,14 @@ export default function HomePage() {
             {/* Left: Hero image + compact headline list + below-hero cards */}
             <div className="lg:col-span-8 flex flex-col gap-4">
               {/* Hero + Headline row */}
-              <div className="flex flex-col sm:flex-row sm:max-h-[320px]">
+              <div className="flex flex-col sm:flex-row sm:max-h-[420px]">
                 {/* Hero Card */}
                 {hero && (
                   <div
                     className="sm:w-1/2 group cursor-pointer rounded-t-3xl sm:rounded-t-none sm:rounded-l-3xl overflow-hidden relative shadow-sm hover:shadow-xl transition-all duration-300"
                     onClick={() => handleSelectArticle(hero)}
                   >
-                    <div className="h-40 sm:h-full overflow-hidden">
+                    <div className="h-56 sm:h-full overflow-hidden">
                       <img
                         src={hero.image_url || ''}
                         alt={hero.title}
@@ -546,7 +595,7 @@ export default function HomePage() {
                       onClick={() => handleSelectArticle(a)}
                       className="group cursor-pointer rounded-2xl overflow-hidden relative shadow-sm hover:shadow-xl transition-all duration-300"
                     >
-                      <div className="aspect-[16/9] overflow-hidden bg-gray-200">
+                      <div className="aspect-[4/3] overflow-hidden bg-gray-200">
                         {a.image_url ? (
                           <img src={a.image_url} alt={a.title} referrerPolicy="no-referrer"
                             className="w-full h-full object-cover group-hover:scale-105 transition duration-700"
